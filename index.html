@@ -1,0 +1,2368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Microscope Viewer — Pardus / Debian</title>
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-panel: #f8fafc;
+      --bg-white: #ffffff;
+      --border: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --teal: #0f766e;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "DejaVu Sans", system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+    }
+
+    .topbar {
+      height: 46px;
+      background: var(--bg-white);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .header-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .badge-fps {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .stat-text {
+      font-size: 12px;
+      color: #475569;
+      white-space: nowrap;
+    }
+
+    button, select, input {
+      font-size: 12px;
+      color: var(--text-main);
+    }
+
+    button {
+      cursor: pointer;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: var(--bg-white);
+      padding: 4px 8px;
+      font-weight: 600;
+      transition: opacity 0.12s ease, background 0.12s ease;
+    }
+
+    button:hover {
+      opacity: 0.92;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    button.teal {
+      background: var(--teal);
+      color: #ffffff;
+      border-color: var(--teal);
+    }
+
+    button.danger {
+      background: var(--danger);
+      color: #ffffff;
+      border-color: var(--danger);
+    }
+
+    button.soft-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+
+    button.soft-blue {
+      background: var(--accent-soft);
+      color: #1e3a8a;
+      border-color: #bfdbfe;
+    }
+
+    select, input[type="text"], input[type="number"] {
+      border: 1px solid var(--border);
+      background: var(--bg-white);
+      border-radius: 3px;
+      padding: 3px 6px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 16px;
+    }
+
+    .body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+    }
+
+    .viewport {
+      flex: 1;
+      position: relative;
+      background: var(--bg-dark);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    #viewCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #sourceVideo {
+      display: none;
+    }
+
+    .sidebar {
+      width: 360px;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      padding: 8px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .sidebar.hidden {
+      display: none;
+    }
+
+    .sec-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+      margin-top: 4px;
+      text-transform: uppercase;
+    }
+
+    .ctrl-lbl {
+      font-size: 11px;
+      color: var(--text-main);
+      margin-top: 1px;
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .row > * {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .chk-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .chk-label input {
+      cursor: pointer;
+    }
+
+    /* Lab Modal Window */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 540px;
+      max-width: 100%;
+      max-height: 90vh;
+      background: var(--bg-white);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-panel);
+    }
+
+    .tab-btn {
+      flex: 1;
+      border: none;
+      border-radius: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      padding: 8px;
+      font-size: 12px;
+    }
+
+    .tab-btn.active {
+      background: var(--bg-white);
+      border-bottom-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .modal-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tab-pane.active {
+      display: flex;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: auto 1fr auto 1fr;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .radio-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+    }
+
+    .lab-output {
+      width: 100%;
+      min-height: 150px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: "DejaVu Sans Mono", monospace;
+      font-size: 11px;
+      padding: 8px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      white-space: pre-wrap;
+      overflow-y: auto;
+    }
+
+    /* Toast / Notice */
+    .toast-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      max-width: 440px;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: 12px;
+      z-index: 60;
+      display: none;
+      white-space: pre-line;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .toast-bar.show {
+      display: block;
+    }
+
+    .toast-bar.error {
+      border-color: #ef4444;
+      background: #450a0a;
+    }
+
+    .toast-bar.warn {
+      border-color: #f59e0b;
+      background: #451a03;
+    }
+
+    @media (max-width: 820px) {
+      .stat-text {
+        display: none;
+      }
+      .sidebar {
+        width: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <span class="header-title" id="headerTitleLbl"></span>
+      </div>
+      <div class="topbar-right">
+        <span class="res-text stat-text" id="resLabel"></span>
+        <span class="stat-text" id="statLabel"></span>
+        <span class="badge-fps" id="fpsLabel">0 FPS</span>
+        <button id="togglePanelBtn" type="button"></button>
+        <button class="danger" id="emergencyBtn" type="button"></button>
+      </div>
+    </header>
+
+    <main class="body" id="bodyArea">
+      <div class="viewport" id="viewport">
+        <canvas id="viewCanvas"></canvas>
+        <video id="sourceVideo" autoplay playsinline muted></video>
+      </div>
+
+      <aside class="sidebar" id="sidebar">
+        <span class="sec-lbl" id="langLbl"></span>
+        <select id="langSelect"></select>
+
+        <span class="sec-lbl" id="secDeviceLbl"></span>
+        <select id="camSelect"></select>
+
+        <div class="row">
+          <select id="resSelect">
+            <option value="3840x2160">3840x2160</option>
+            <option value="2560x1440">2560x1440</option>
+            <option value="1920x1080">1920x1080</option>
+            <option value="1280x720" selected>1280x720</option>
+            <option value="800x600">800x600</option>
+            <option value="640x480">640x480</option>
+            <option value="320x240">320x240</option>
+          </select>
+          <select id="fpsSelect">
+            <option value="60">60 FPS</option>
+            <option value="30" selected>30 FPS</option>
+            <option value="20">20 FPS</option>
+            <option value="15">15 FPS</option>
+            <option value="10">10 FPS</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <button class="primary" id="startBtn" type="button"></button>
+          <button id="scanBtn" type="button"></button>
+        </div>
+
+        <label class="chk-label">
+          <input type="checkbox" id="autoReconnectChk" checked />
+          <span id="autoReconnectLbl"></span>
+        </label>
+
+        <span class="sec-lbl" id="secAngleLbl"></span>
+        <div class="row">
+          <button type="button" id="rotMinus90Btn">-90°</button>
+          <button type="button" id="rotZeroBtn">0°</button>
+          <button type="button" id="rotPlus90Btn">+90°</button>
+        </div>
+
+        <span class="ctrl-lbl" id="fineAngleLbl"></span>
+        <input type="range" id="angleRange" min="-180" max="180" step="1" value="0" />
+
+        <div class="row">
+          <label class="chk-label">
+            <input type="checkbox" id="flipHChk" />
+            <span id="flipHLbl"></span>
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="flipVChk" />
+            <span id="flipVLbl"></span>
+          </label>
+        </div>
+
+        <span class="sec-lbl" id="secImageLbl"></span>
+        <div class="row">
+          <select id="colorModeSelect"></select>
+          <select id="channelModeSelect"></select>
+        </div>
+
+        <span class="ctrl-lbl" id="zoomLbl"></span>
+        <input type="range" id="zoomRange" min="1" max="5" step="0.1" value="1" />
+
+        <span class="ctrl-lbl" id="brightLbl"></span>
+        <input type="range" id="brightRange" min="-80" max="80" step="1" value="0" />
+
+        <span class="ctrl-lbl" id="contrastLbl"></span>
+        <input type="range" id="contrastRange" min="0.5" max="2" step="0.05" value="1" />
+
+        <div class="row">
+          <label class="chk-label">
+            <input type="checkbox" id="crosshairChk" />
+            <span id="crosshairLbl"></span>
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="gridChk" />
+            <span id="gridLbl"></span>
+          </label>
+          <label class="chk-label">
+            <input type="checkbox" id="scaleBarChk" />
+            <span id="scaleBarLbl"></span>
+          </label>
+        </div>
+
+        <span class="ctrl-lbl" id="scalePxLbl"></span>
+        <input type="range" id="scalePxRange" min="40" max="300" step="1" value="120" />
+
+        <div class="row">
+          <button class="teal" id="photoBtn" type="button"></button>
+          <button class="primary" id="videoBtn" type="button"></button>
+        </div>
+
+        <div class="row">
+          <button id="freezeBtn" type="button"></button>
+          <button id="fullscreenBtn" type="button"></button>
+        </div>
+
+        <div class="row">
+          <select id="autoSnapSecSelect" style="max-width: 74px;">
+            <option value="2">2</option>
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+            <option value="30">30</option>
+          </select>
+          <button id="autoSnapBtn" type="button"></button>
+        </div>
+
+        <div class="row">
+          <button id="quickSaveBtn" type="button"></button>
+          <button id="saveAsBtn" type="button"></button>
+        </div>
+
+        <button class="soft-blue" id="labToolsBtn" type="button"></button>
+        <button class="soft-danger" id="resetAllBtn" type="button"></button>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Calibration, Measurement, Histogram & Compare Modal -->
+  <div class="modal-backdrop" id="labModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <span id="labTitleLbl"></span>
+        <button id="closeLabBtn" type="button">✕</button>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" id="tabCalibBtn" data-tab="tabCalib" type="button"></button>
+        <button class="tab-btn" id="tabHistBtn" data-tab="tabHist" type="button"></button>
+      </div>
+      <div class="modal-body">
+        <div class="tab-pane active" id="tabCalib">
+          <div class="grid-2" style="grid-template-columns: auto 1fr;">
+            <span id="unitLbl"></span>
+            <select id="unitSelect" style="max-width: 110px;">
+              <option value="nm">nm</option>
+              <option value="µm" selected>µm</option>
+              <option value="mm">mm</option>
+              <option value="cm">cm</option>
+              <option value="m">m</option>
+              <option value="km">km</option>
+            </select>
+          </div>
+
+          <div class="grid-4">
+            <span id="calValLbl"></span>
+            <input type="number" id="calKnownInput" step="any" value="100.0" />
+            <span id="calPxLbl"></span>
+            <input type="number" id="calPxInput" step="any" value="100.0" />
+          </div>
+
+          <button class="primary" id="calApplyBtn" type="button"></button>
+
+          <span id="measModeLbl" style="font-weight: 600; font-size: 12px;"></span>
+          <div class="radio-grid">
+            <label class="chk-label"><input type="radio" name="measTool" value="none" checked /> <span id="measNoneLbl"></span></label>
+            <label class="chk-label"><input type="radio" name="measTool" value="dist" /> <span id="measDistLbl"></span></label>
+            <label class="chk-label"><input type="radio" name="measTool" value="area" /> <span id="measAreaLbl"></span></label>
+            <label class="chk-label"><input type="radio" name="measTool" value="diam" /> <span id="measDiamLbl"></span></label>
+          </div>
+
+          <button id="measClearBtn" type="button"></button>
+        </div>
+
+        <div class="tab-pane" id="tabHist">
+          <button id="histCalcBtn" type="button"></button>
+          <button id="cmpCaptureRefBtn" type="button"></button>
+          <button id="cmpLoadRefBtn" type="button"></button>
+          <input type="file" id="refFileInput" accept="image/*" style="display:none;" />
+          <button id="cmpRunBtn" type="button"></button>
+          <button class="teal" id="tsPhotoBtn" type="button"></button>
+        </div>
+
+        <div class="lab-output" id="labOutput"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-bar" id="toastBar"></div>
+
+  <script>
+    const LANGUAGES_30 = [
+      ["en", "English"],
+      ["tr", "Türkçe"],
+      ["de", "Deutsch"],
+      ["fr", "Français"],
+      ["es", "Español"],
+      ["it", "Italiano"],
+      ["pt", "Português"],
+      ["ru", "Русский"],
+      ["ar", "العربية"],
+      ["zh", "中文 (简体)"],
+      ["ja", "日本語"],
+      ["ko", "한국어"],
+      ["nl", "Nederlands"],
+      ["pl", "Polski"],
+      ["uk", "Українська"],
+      ["sv", "Svenska"],
+      ["no", "Norsk"],
+      ["da", "Dansk"],
+      ["fi", "Suomi"],
+      ["cs", "Čeština"],
+      ["el", "Ελληνικά"],
+      ["hu", "Magyar"],
+      ["ro", "Română"],
+      ["th", "ไทย"],
+      ["vi", "Tiếng Việt"],
+      ["id", "Bahasa Indonesia"],
+      ["hi", "हिन्दी"],
+      ["fa", "فارسی"],
+      ["he", "עברית"],
+      ["sr", "Srpski"]
+    ];
+
+    const UNIT_TO_UM = {
+      nm: 0.001,
+      "µm": 1.0,
+      mm: 1000.0,
+      cm: 10000.0,
+      m: 1000000.0,
+      km: 1000000000.0
+    };
+
+    const BASE_EN = {
+      app_title: "Microscope Viewer — Pardus / Debian",
+      header_title: "Microscope Viewer (Debian / Pardus)",
+      emergency_btn: "EMERGENCY VIEW (F5)",
+      toggle_panel_btn: "Show/Hide Panel",
+      fps_fmt: "{fps} FPS",
+      stat_fmt: "Frames: {frames} | Saved: {saved}",
+      res_fmt: "Resolution: {res}",
+      res_none: "—",
+      sec_device: "CABLED CAMERA ONLY",
+      no_cam: "No wired camera found",
+      cam_dev_fmt: "Camera {idx} ({src})",
+      start_btn: "Start",
+      stop_btn: "Stop",
+      scan_btn: "Scan Devices",
+      auto_reconnect: "USB Drop Guard / Auto Reconnect",
+      sec_angle: "ANGLE & ORIENTATION",
+      fine_angle: "Fine Angle (-180° / +180°)",
+      flip_h: "Flip Horizontal",
+      flip_v: "Flip Vertical",
+      sec_image: "IMAGE, COLOR & SCALE",
+      color_normal: "Normal",
+      color_gray: "Grayscale",
+      color_contrast: "High Contrast",
+      color_invert: "Invert Colors",
+      chan_all: "All (RGB)",
+      chan_r: "Red (R)",
+      chan_g: "Green (G)",
+      chan_b: "Blue (B)",
+      zoom_lbl: "Digital Zoom (1x - 5x)",
+      bright_lbl: "Brightness",
+      contrast_lbl: "Contrast",
+      crosshair: "Crosshair",
+      grid: "Grid",
+      scale_bar: "Scale Bar",
+      scale_px_lbl: "Scale Bar Width (px)",
+      freeze_btn: "Freeze (Space)",
+      unfreeze_btn: "Live View",
+      fullscreen_btn: "Fullscreen (F11)",
+      autosnap_start: "Auto Snap (sec)",
+      autosnap_stop: "Stop Auto Snap",
+      photo_btn: "Photo",
+      video_start_btn: "Video Rec",
+      video_stop_btn: "Stop Video",
+      quick_save: "Quick Save",
+      save_as: "Save As...",
+      lab_tools_btn: "Calibration, Measure & Analysis",
+      reset_all: "Reset All Settings",
+      lang_lbl: "LANGUAGE (30)",
+      warn_title: "Warning",
+      err_title: "Error",
+      info_title: "Info",
+      saved_title: "Saved",
+      warn_no_cam: "No wired camera detected. Check cable connection and click 'Scan Devices'.",
+      err_open_cam: "Could not open wired camera. Check permissions, cable, or device index.",
+      warn_autosnap_cam: "Start the camera first to run automatic capture.",
+      warn_drop_title: "Connection Lost",
+      warn_drop_msg: "Wired camera stream dropped. Check cable and restart.",
+      info_no_frame: "No frame available to save. Start the camera first.",
+      saved_msg: "Saved as:\n{path}",
+      err_save_msg: "Could not write file to disk. Check permissions and free space.",
+      err_save_loc: "Could not write file to the selected location.",
+      lab_title: "Calibration, Measurements, Histogram & Compare",
+      tab_calib_meas: "Calibration & Measure",
+      tab_hist_cmp: "Histogram & Compare",
+      unit_lbl: "Unit:",
+      cal_val_lbl: "Known Length:",
+      cal_px_lbl: "Measured Pixels (px):",
+      cal_apply_btn: "Apply Calibration",
+      cal_status_fmt: "Scale: {val} {unit}/px",
+      meas_mode_lbl: "Measurement Tool:",
+      meas_none: "None",
+      meas_dist: "Distance (Line)",
+      meas_area: "Area (Box)",
+      meas_diam: "Diameter (Circle)",
+      meas_clear_btn: "Clear Measurements",
+      hist_calc_btn: "Analyze Histogram",
+      cmp_capture_ref_btn: "Set Reference Frame",
+      cmp_load_ref_btn: "Load Reference Image",
+      cmp_run_btn: "Compare Frames",
+      ts_photo_btn: "Save Timestamped Photo"
+    };
+
+    const TRANSLATIONS = {
+      en: { ...BASE_EN },
+      tr: {
+        app_title: "Mikroskop Görüntüleyici — Pardus / Debian",
+        header_title: "Mikroskop Görüntüleyici (Debian / Pardus)",
+        emergency_btn: "ACİL EKRAN (F5)",
+        toggle_panel_btn: "Paneli Gizle/Göster",
+        fps_fmt: "{fps} FPS",
+        stat_fmt: "Kare: {frames} | Kayıt: {saved}",
+        res_fmt: "Çözünürlük: {res}",
+        res_none: "—",
+        sec_device: "KABLOLU KAMERA (AĞ KAPALI)",
+        no_cam: "Kablolu kamera bulunamadı",
+        cam_dev_fmt: "Kamera {idx} ({src})",
+        start_btn: "Başlat",
+        stop_btn: "Durdur",
+        scan_btn: "Cihaz Tara",
+        auto_reconnect: "USB Kopma Koruma / Otomatik Yenile",
+        sec_angle: "AÇI VE YÖN",
+        fine_angle: "Hassas Açı (-180° / +180°)",
+        flip_h: "Yatay Ayna",
+        flip_v: "Dikey Ayna",
+        sec_image: "GÖRÜNTÜ, RENK VE ÖLÇÜ",
+        color_normal: "Normal",
+        color_gray: "Gri Tonlama",
+        color_contrast: "Yüksek Kontrast",
+        color_invert: "Ters Renk",
+        chan_all: "Tümü (RGB)",
+        chan_r: "Kırmızı (R)",
+        chan_g: "Yeşil (G)",
+        chan_b: "Mavi (B)",
+        zoom_lbl: "Dijital Büyütme (1x - 5x)",
+        bright_lbl: "Parlaklık",
+        contrast_lbl: "Kontrast",
+        crosshair: "Merkez Çizgisi",
+        grid: "Izgara",
+        scale_bar: "Ölçek Çubuğu",
+        scale_px_lbl: "Ölçek Çubuğu Genişliği (px)",
+        freeze_btn: "Dondur (Space)",
+        unfreeze_btn: "Canlıya Dön",
+        fullscreen_btn: "Tam Ekran (F11)",
+        autosnap_start: "Oto Çekim Başlat (sn)",
+        autosnap_stop: "Oto Çekimi Durdur",
+        photo_btn: "Fotoğraf",
+        video_start_btn: "Video Kaydet",
+        video_stop_btn: "Videoyu Bitir",
+        quick_save: "Hızlı Kaydet",
+        save_as: "Farklı Kaydet...",
+        lab_tools_btn: "Kalibrasyon, Ölçüm & Analiz",
+        reset_all: "Tüm Ayarları Sıfırla",
+        lang_lbl: "DİL (30)",
+        warn_title: "Uyarı",
+        err_title: "Hata",
+        info_title: "Bilgi",
+        saved_title: "Kaydedildi",
+        warn_no_cam: "Kablolu kamera bulunamadı. Kablo bağlantısını kontrol edip 'Cihaz Tara'ya basın.",
+        err_open_cam: "Kablolu kamera açılamadı. Kabloyu, izinleri veya cihaz indeksini kontrol edin.",
+        warn_autosnap_cam: "Otomatik çekim için önce kamerayı başlatın.",
+        warn_drop_title: "Bağlantı Koptu",
+        warn_drop_msg: "Kablolu kamera akışı kesildi. Kabloyu kontrol edip tekrar başlatın.",
+        info_no_frame: "Kaydedilecek görüntü yok. Önce kamerayı başlatın.",
+        saved_msg: "Şu isimle kaydedildi:\n{path}",
+        err_save_msg: "Dosya diske kaydedilemedi. Disk alanını ve izinleri kontrol edin.",
+        err_save_loc: "Seçilen konuma dosya yazılamadı.",
+        lab_title: "Kalibrasyon, Ölçümler, Histogram ve Karşılaştırma",
+        tab_calib_meas: "Kalibrasyon & Ölçüm",
+        tab_hist_cmp: "Histogram & Karşılaştırma",
+        unit_lbl: "Birim:",
+        cal_val_lbl: "Bilinen Uzunluk:",
+        cal_px_lbl: "Ölçülen Piksel (px):",
+        cal_apply_btn: "Kalibrasyonu Uygula",
+        cal_status_fmt: "Ölçek: {val} {unit}/px",
+        meas_mode_lbl: "Ölçüm Aracı:",
+        meas_none: "Yok",
+        meas_dist: "Mesafe (Çizgi)",
+        meas_area: "Alan (Dikdörtgen)",
+        meas_diam: "Çap (Daire)",
+        meas_clear_btn: "Ölçümleri Temizle",
+        hist_calc_btn: "Histogram Analizi",
+        cmp_capture_ref_btn: "Referans Kare Al",
+        cmp_load_ref_btn: "Referans Görsel Yükle",
+        cmp_run_btn: "Görüntü Karşılaştır",
+        ts_photo_btn: "Zaman Damgalı Fotoğraf"
+      },
+      de: {
+        app_title: "Mikroskop-Viewer — Pardus / Debian",
+        header_title: "Mikroskop-Viewer (Debian / Pardus)",
+        emergency_btn: "NOTANSICHT (F5)",
+        toggle_panel_btn: "Leiste ein/aus",
+        sec_device: "NUR KABELKAMERA (KEIN NETZWERK)",
+        no_cam: "Keine Kabelkamera gefunden",
+        start_btn: "Start",
+        stop_btn: "Stopp",
+        scan_btn: "Geräte suchen",
+        auto_reconnect: "USB-Schutz / Auto-Wiederverbindung",
+        sec_angle: "WINKEL & AUSRICHTUNG",
+        fine_angle: "Feinwinkel (-180° / +180°)",
+        flip_h: "Horizontal spiegeln",
+        flip_v: "Vertikal spiegeln",
+        sec_image: "BILD, FARBE & SKALA",
+        color_normal: "Normal",
+        color_gray: "Graustufen",
+        color_contrast: "Hoher Kontrast",
+        color_invert: "Invertieren",
+        chan_all: "Alle (RGB)",
+        chan_r: "Rot (R)",
+        chan_g: "Grün (G)",
+        chan_b: "Blau (B)",
+        photo_btn: "Foto",
+        video_start_btn: "Video Start",
+        video_stop_btn: "Video Stopp",
+        freeze_btn: "Einfrieren (Space)",
+        unfreeze_btn: "Livebild",
+        fullscreen_btn: "Vollbild (F11)",
+        quick_save: "Schnellspeichern",
+        save_as: "Speichern unter...",
+        lab_tools_btn: "Kalibrierung, Messung & Analyse",
+        reset_all: "Alle Werte zurücksetzen",
+        lang_lbl: "SPRACHE (30)",
+        lab_title: "Kalibrierung, Messungen, Histogramm & Vergleich",
+        tab_calib_meas: "Kalibrierung & Messung",
+        tab_hist_cmp: "Histogramm & Vergleich",
+        unit_lbl: "Einheit:",
+        cal_val_lbl: "Bekannte Länge:",
+        cal_px_lbl: "Gemessene Pixel (px):",
+        cal_apply_btn: "Kalibrierung anwenden",
+        meas_mode_lbl: "Messwerkzeug:",
+        meas_none: "Keine",
+        meas_dist: "Abstand (Linie)",
+        meas_area: "Fläche (Rechteck)",
+        meas_diam: "Durchmesser (Kreis)",
+        meas_clear_btn: "Messungen löschen",
+        hist_calc_btn: "Histogramm analysieren",
+        cmp_run_btn: "Bilder vergleichen",
+        ts_photo_btn: "Zeitstempel-Foto"
+      },
+      fr: {
+        app_title: "Visionneuse Microscope — Pardus / Debian",
+        header_title: "Visionneuse Microscope (Debian / Pardus)",
+        emergency_btn: "VUE URGENCE (F5)",
+        toggle_panel_btn: "Afficher/Masquer",
+        sec_device: "CAMÉRA FILAIRE UNIQUEMENT",
+        no_cam: "Aucune caméra filaire",
+        start_btn: "Démarrer",
+        stop_btn: "Arrêter",
+        scan_btn: "Scanner",
+        auto_reconnect: "Reconnexion auto USB",
+        sec_angle: "ANGLE & ORIENTATION",
+        fine_angle: "Angle fin (-180° / +180°)",
+        flip_h: "Miroir horizontal",
+        flip_v: "Miroir vertical",
+        sec_image: "IMAGE, COULEUR & ÉCHELLE",
+        color_normal: "Normal",
+        color_gray: "Niveaux de gris",
+        color_contrast: "Haut contraste",
+        color_invert: "Inverser",
+        chan_all: "Tous (RGB)",
+        chan_r: "Rouge (R)",
+        chan_g: "Vert (G)",
+        chan_b: "Bleu (B)",
+        photo_btn: "Photo",
+        video_start_btn: "Vidéo Rec",
+        video_stop_btn: "Stop Vidéo",
+        freeze_btn: "Figer (Space)",
+        unfreeze_btn: "Direct",
+        fullscreen_btn: "Plein écran (F11)",
+        quick_save: "Enreg. rapide",
+        save_as: "Enregistrer sous...",
+        lab_tools_btn: "Étalonnage, Mesure & Analyse",
+        reset_all: "Réinitialiser tout",
+        lang_lbl: "LANGUE (30)",
+        lab_title: "Étalonnage, Mesures, Histogramme & Comparaison",
+        tab_calib_meas: "Étalonnage & Mesure",
+        tab_hist_cmp: "Histogramme & Comparaison",
+        unit_lbl: "Unité :",
+        cal_val_lbl: "Longueur connue :",
+        cal_px_lbl: "Pixels mesurés (px) :",
+        cal_apply_btn: "Appliquer l'étalonnage",
+        meas_mode_lbl: "Outil de mesure :",
+        meas_none: "Aucun",
+        meas_dist: "Distance (Ligne)",
+        meas_area: "Surface (Rectangle)",
+        meas_diam: "Diamètre (Cercle)",
+        meas_clear_btn: "Effacer mesures",
+        hist_calc_btn: "Analyser histogramme",
+        cmp_run_btn: "Comparer images",
+        ts_photo_btn: "Photo horodatée"
+      },
+      es: {
+        app_title: "Visor de Microscopio — Pardus / Debian",
+        header_title: "Visor de Microscopio (Debian / Pardus)",
+        emergency_btn: "EMERGENCIA (F5)",
+        toggle_panel_btn: "Panel sí/no",
+        sec_device: "SOLO CÁMARA POR CABLE",
+        no_cam: "Sin cámara por cable",
+        start_btn: "Iniciar",
+        stop_btn: "Detener",
+        scan_btn: "Buscar cámaras",
+        auto_reconnect: "Reconexión USB automática",
+        sec_angle: "ÁNGULO Y ORIENTACIÓN",
+        fine_angle: "Ángulo fino (-180° / +180°)",
+        flip_h: "Espejo horizontal",
+        flip_v: "Espejo vertical",
+        sec_image: "IMAGEN, COLOR Y ESCALA",
+        color_normal: "Normal",
+        color_gray: "Escala de grises",
+        color_contrast: "Alto contraste",
+        color_invert: "Invertir",
+        chan_all: "Todos (RGB)",
+        chan_r: "Rojo (R)",
+        chan_g: "Verde (G)",
+        chan_b: "Azul (B)",
+        photo_btn: "Foto",
+        video_start_btn: "Grabar Video",
+        video_stop_btn: "Detener Video",
+        freeze_btn: "Congelar (Space)",
+        unfreeze_btn: "En vivo",
+        fullscreen_btn: "Pantalla completa (F11)",
+        quick_save: "Guardar rápido",
+        save_as: "Guardar como...",
+        lab_tools_btn: "Calibración, Medición y Análisis",
+        reset_all: "Restablecer todo",
+        lang_lbl: "IDIOMA (30)",
+        lab_title: "Calibración, Mediciones, Histograma y Comparación",
+        tab_calib_meas: "Calibración y Medición",
+        tab_hist_cmp: "Histograma y Comparación",
+        unit_lbl: "Unidad:",
+        cal_val_lbl: "Longitud conocida:",
+        cal_px_lbl: "Píxeles medidos (px):",
+        cal_apply_btn: "Aplicar calibración",
+        meas_mode_lbl: "Herramienta:",
+        meas_none: "Ninguna",
+        meas_dist: "Distancia (Línea)",
+        meas_area: "Área (Rectángulo)",
+        meas_diam: "Diámetro (Círculo)",
+        meas_clear_btn: "Borrar mediciones",
+        hist_calc_btn: "Analizar histograma",
+        cmp_run_btn: "Comparar imágenes",
+        ts_photo_btn: "Foto con marca de tiempo"
+      },
+      it: {
+        sec_device: "SOLO CAMERA VIA CAVO",
+        no_cam: "Nessuna camera via cavo",
+        start_btn: "Avvia",
+        stop_btn: "Ferma",
+        scan_btn: "Scansiona",
+        auto_reconnect: "Riconnessione USB auto",
+        photo_btn: "Foto",
+        video_start_btn: "Reg. Video",
+        video_stop_btn: "Stop Video",
+        freeze_btn: "Congela (Space)",
+        unfreeze_btn: "Dal vivo",
+        fullscreen_btn: "Schermo intero (F11)",
+        quick_save: "Salva rapido",
+        save_as: "Salva come...",
+        lab_tools_btn: "Calibrazione, Misura & Analisi",
+        reset_all: "Reimposta tutto",
+        lang_lbl: "LINGUA (30)"
+      },
+      pt: {
+        sec_device: "APENAS CÂMERA COM FIO",
+        no_cam: "Sem câmera com fio",
+        start_btn: "Iniciar",
+        stop_btn: "Parar",
+        scan_btn: "Buscar",
+        auto_reconnect: "Reconexão USB auto",
+        photo_btn: "Foto",
+        video_start_btn: "Grav. Vídeo",
+        video_stop_btn: "Parar Vídeo",
+        freeze_btn: "Congelar (Space)",
+        unfreeze_btn: "Ao vivo",
+        fullscreen_btn: "Tela cheia (F11)",
+        quick_save: "Salvar rápido",
+        save_as: "Salvar como...",
+        lab_tools_btn: "Calibração, Medição & Análise",
+        reset_all: "Redefinir tudo",
+        lang_lbl: "IDIOMA (30)"
+      },
+      ru: {
+        sec_device: "ТОЛЬКО ПРОВОДНАЯ КАМЕРА",
+        no_cam: "Проводная камера не найдена",
+        start_btn: "Старт",
+        stop_btn: "Стоп",
+        scan_btn: "Поиск",
+        auto_reconnect: "Авто-переподключение USB",
+        photo_btn: "Фото",
+        video_start_btn: "Запись видео",
+        video_stop_btn: "Стоп видео",
+        freeze_btn: "Стоп-кадр (Space)",
+        unfreeze_btn: "Эфир",
+        fullscreen_btn: "Полный экран (F11)",
+        quick_save: "Быстро сохранить",
+        save_as: "Сохранить как...",
+        lab_tools_btn: "Калибровка, Измерения и Анализ",
+        reset_all: "Сбросить всё",
+        lang_lbl: "ЯЗЫК (30)"
+      },
+      ar: {
+        sec_device: "كاميرا سلكية فقط",
+        no_cam: "لا توجد كاميرا سلكية",
+        start_btn: "بدء",
+        stop_btn: "إيقاف",
+        scan_btn: "فحص",
+        auto_reconnect: "إعادة اتصال USB تلقائياً",
+        photo_btn: "صورة",
+        video_start_btn: "تسجيل فيديو",
+        video_stop_btn: "إيقاف الفيديو",
+        freeze_btn: "تجميد (Space)",
+        unfreeze_btn: "مباشر",
+        fullscreen_btn: "ملء الشاشة (F11)",
+        quick_save: "حفظ سريع",
+        save_as: "حفظ باسم...",
+        lab_tools_btn: "المعايرة والقياس والتحليل",
+        reset_all: "إعادة ضبط الكل",
+        lang_lbl: "اللغة (30)"
+      },
+      zh: {
+        sec_device: "仅限有线摄像头",
+        no_cam: "未找到有线摄像头",
+        start_btn: "启动",
+        stop_btn: "停止",
+        scan_btn: "扫描设备",
+        auto_reconnect: "USB 断开自动重连",
+        photo_btn: "拍照",
+        video_start_btn: "录制视频",
+        video_stop_btn: "停止录制",
+        freeze_btn: "冻结 (Space)",
+        unfreeze_btn: "实时画面",
+        fullscreen_btn: "全屏 (F11)",
+        quick_save: "快速保存",
+        save_as: "另存为...",
+        lab_tools_btn: "校准、测量与分析",
+        reset_all: "重置所有设置",
+        lang_lbl: "语言 (30)"
+      },
+      ja: {
+        sec_device: "有線カメラのみ",
+        no_cam: "有線カメラが見つかりません",
+        start_btn: "開始",
+        stop_btn: "停止",
+        scan_btn: "スキャン",
+        auto_reconnect: "USB切断時の自動再接続",
+        photo_btn: "写真",
+        video_start_btn: "録画開始",
+        video_stop_btn: "録画停止",
+        freeze_btn: "フリーズ (Space)",
+        unfreeze_btn: "ライブ",
+        fullscreen_btn: "全画面 (F11)",
+        quick_save: "クイック保存",
+        save_as: "名前を付けて保存...",
+        lab_tools_btn: "校正・計測・解析",
+        reset_all: "すべてリセット",
+        lang_lbl: "言語 (30)"
+      },
+      ko: {
+        sec_device: "유선 카메라 전용",
+        no_cam: "유선 카메라 없음",
+        start_btn: "시작",
+        stop_btn: "정지",
+        scan_btn: "장치 검색",
+        auto_reconnect: "USB 끊김 자동 재연결",
+        photo_btn: "사진",
+        video_start_btn: "영상 녹화",
+        video_stop_btn: "녹화 중지",
+        freeze_btn: "정지화면 (Space)",
+        unfreeze_btn: "실시간",
+        fullscreen_btn: "전체화면 (F11)",
+        quick_save: "빠른 저장",
+        save_as: "다른 이름으로 저장...",
+        lab_tools_btn: "보정·측정·분석",
+        reset_all: "설정 초기화",
+        lang_lbl: "언어 (30)"
+      }
+    };
+
+    for (const [code] of LANGUAGES_30) {
+      TRANSLATIONS[code] = { ...BASE_EN, ...(TRANSLATIONS[code] || {}) };
+    }
+
+    function clamp(val, min, max) {
+      return Math.min(Math.max(val, min), max);
+    }
+
+    function fmtStr(template, params = {}) {
+      return template.replace(/\{(\w+)\}/g, (_, k) => (k in params ? String(params[k]) : `{${k}}`));
+    }
+
+    function isWiredOnlyLabel(label) {
+      const lower = (label || "").toLowerCase();
+      const blocked = ["ip camera", "rtsp", "http", "https", "network", "wi-fi", "wifi", "cast", "virtual"];
+      return !blocked.some((b) => lower.includes(b));
+    }
+
+    class MicroscopeApp {
+      constructor() {
+        this.langCode = "en";
+        this.stream = null;
+        this.videoDevices = [];
+        this.running = false;
+        this.frozen = false;
+        this.recordingVideo = false;
+        this.mediaRecorder = null;
+        this.recordedChunks = [];
+        this.autoSnapRunning = false;
+        this.autoSnapTimer = null;
+        this.emergencyMode = false;
+        this.sidebarVisible = true;
+
+        this.totalFrames = 0;
+        this.frameCounter = 0;
+        this.savedCount = 0;
+        this.photoSeq = 0;
+        this.videoSeq = 0;
+        this.currentFps = 0;
+        this.lastFpsTick = performance.now();
+        this.lastRealRes = "";
+        this.failStreak = 0;
+        this.lastFrameTime = performance.now();
+
+        this.umPerPx = 1.0;
+        this.measureUnit = "µm";
+        this.measureTool = "none";
+        this.measurements = [];
+        this.dragStart = null;
+        this.dragCur = null;
+        this.lastImgBox = null; // [ix1, iy1, ix2, iy2, fw, fh]
+        this.referenceFrameData = null; // { width, height, data: Uint8ClampedArray }
+
+        // Offscreen canvases for processing & capture
+        this.procCanvas = document.createElement("canvas");
+        this.procCtx = this.procCanvas.getContext("2d", { willReadFrequently: true });
+        this.snapCanvas = document.createElement("canvas");
+        this.snapCtx = this.snapCanvas.getContext("2d", { willReadFrequently: true });
+
+        this.videoEl = document.getElementById("sourceVideo");
+        this.viewCanvas = document.getElementById("viewCanvas");
+        this.viewCtx = this.viewCanvas.getContext("2d");
+
+        this.toastTimer = null;
+        this.initUI();
+        this.applyLanguage("en");
+        this.bindEvents();
+        this.scanCameras();
+        this.startLoop();
+        this.startAutoOptimizer();
+      }
+
+      t(key, params = {}) {
+        const dict = TRANSLATIONS[this.langCode] || BASE_EN;
+        const raw = dict[key] ?? BASE_EN[key] ?? key;
+        return fmtStr(raw, params);
+      }
+
+      showToast(msg, kind = "info") {
+        const el = document.getElementById("toastBar");
+        el.textContent = msg;
+        el.className = "toast-bar show";
+        if (kind === "error") el.classList.add("error");
+        if (kind === "warn") el.classList.add("warn");
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+          el.className = "toast-bar";
+        }, 3600);
+      }
+
+      initUI() {
+        const langSelect = document.getElementById("langSelect");
+        langSelect.innerHTML = "";
+        for (const [code, name] of LANGUAGES_30) {
+          const opt = document.createElement("option");
+          opt.value = code;
+          opt.textContent = `${name} (${code})`;
+          langSelect.appendChild(opt);
+        }
+        langSelect.value = "en";
+      }
+
+      populateSelectOptions() {
+        const colorSel = document.getElementById("colorModeSelect");
+        const prevColor = colorSel.value || "normal";
+        const colorItems = [
+          ["normal", this.t("color_normal")],
+          ["gray", this.t("color_gray")],
+          ["contrast", this.t("color_contrast")],
+          ["invert", this.t("color_invert")]
+        ];
+        colorSel.innerHTML = "";
+        for (const [val, lbl] of colorItems) {
+          const o = document.createElement("option");
+          o.value = val;
+          o.textContent = lbl;
+          colorSel.appendChild(o);
+        }
+        colorSel.value = prevColor;
+
+        const chanSel = document.getElementById("channelModeSelect");
+        const prevChan = chanSel.value || "all";
+        const chanItems = [
+          ["all", this.t("chan_all")],
+          ["r", this.t("chan_r")],
+          ["g", this.t("chan_g")],
+          ["b", this.t("chan_b")]
+        ];
+        chanSel.innerHTML = "";
+        for (const [val, lbl] of chanItems) {
+          const o = document.createElement("option");
+          o.value = val;
+          o.textContent = lbl;
+          chanSel.appendChild(o);
+        }
+        chanSel.value = prevChan;
+      }
+
+      applyLanguage(code) {
+        this.langCode = TRANSLATIONS[code] ? code : "en";
+        document.getElementById("langSelect").value = this.langCode;
+        document.documentElement.lang = this.langCode;
+        document.documentElement.dir = ["ar", "fa", "he"].includes(this.langCode) ? "rtl" : "ltr";
+
+        document.title = this.t("app_title");
+        document.getElementById("headerTitleLbl").textContent = this.t("header_title");
+        document.getElementById("emergencyBtn").textContent = this.t("emergency_btn");
+        document.getElementById("togglePanelBtn").textContent = this.t("toggle_panel_btn");
+        document.getElementById("fpsLabel").textContent = this.t("fps_fmt", { fps: this.currentFps });
+        this.updateStats();
+
+        const resVal = this.lastRealRes || this.t("res_none");
+        document.getElementById("resLabel").textContent = this.t("res_fmt", { res: resVal });
+
+        document.getElementById("langLbl").textContent = this.t("lang_lbl");
+        document.getElementById("secDeviceLbl").textContent = this.t("sec_device");
+        document.getElementById("startBtn").textContent = this.running ? this.t("stop_btn") : this.t("start_btn");
+        document.getElementById("scanBtn").textContent = this.t("scan_btn");
+        document.getElementById("autoReconnectLbl").textContent = this.t("auto_reconnect");
+
+        document.getElementById("secAngleLbl").textContent = this.t("sec_angle");
+        document.getElementById("fineAngleLbl").textContent = this.t("fine_angle");
+        document.getElementById("flipHLbl").textContent = this.t("flip_h");
+        document.getElementById("flipVLbl").textContent = this.t("flip_v");
+
+        document.getElementById("secImageLbl").textContent = this.t("sec_image");
+        this.populateSelectOptions();
+
+        document.getElementById("zoomLbl").textContent = this.t("zoom_lbl");
+        document.getElementById("brightLbl").textContent = this.t("bright_lbl");
+        document.getElementById("contrastLbl").textContent = this.t("contrast_lbl");
+        document.getElementById("crosshairLbl").textContent = this.t("crosshair");
+        document.getElementById("gridLbl").textContent = this.t("grid");
+        document.getElementById("scaleBarLbl").textContent = this.t("scale_bar");
+        document.getElementById("scalePxLbl").textContent = this.t("scale_px_lbl");
+
+        document.getElementById("photoBtn").textContent = this.t("photo_btn");
+        document.getElementById("videoBtn").textContent = this.recordingVideo ? this.t("video_stop_btn") : this.t("video_start_btn");
+        document.getElementById("freezeBtn").textContent = this.frozen ? this.t("unfreeze_btn") : this.t("freeze_btn");
+        document.getElementById("fullscreenBtn").textContent = this.t("fullscreen_btn");
+        document.getElementById("autoSnapBtn").textContent = this.autoSnapRunning ? this.t("autosnap_stop") : this.t("autosnap_start");
+        document.getElementById("quickSaveBtn").textContent = this.t("quick_save");
+        document.getElementById("saveAsBtn").textContent = this.t("save_as");
+        document.getElementById("labToolsBtn").textContent = this.t("lab_tools_btn");
+        document.getElementById("resetAllBtn").textContent = this.t("reset_all");
+
+        // Lab modal texts
+        document.getElementById("labTitleLbl").textContent = this.t("lab_title");
+        document.getElementById("tabCalibBtn").textContent = this.t("tab_calib_meas");
+        document.getElementById("tabHistBtn").textContent = this.t("tab_hist_cmp");
+        document.getElementById("unitLbl").textContent = this.t("unit_lbl");
+        document.getElementById("calValLbl").textContent = this.t("cal_val_lbl");
+        document.getElementById("calPxLbl").textContent = this.t("cal_px_lbl");
+        document.getElementById("calApplyBtn").textContent = this.t("cal_apply_btn");
+        document.getElementById("measModeLbl").textContent = this.t("meas_mode_lbl");
+        document.getElementById("measNoneLbl").textContent = this.t("meas_none");
+        document.getElementById("measDistLbl").textContent = this.t("meas_dist");
+        document.getElementById("measAreaLbl").textContent = this.t("meas_area");
+        document.getElementById("measDiamLbl").textContent = this.t("meas_diam");
+        document.getElementById("measClearBtn").textContent = this.t("meas_clear_btn");
+        document.getElementById("histCalcBtn").textContent = this.t("hist_calc_btn");
+        document.getElementById("cmpCaptureRefBtn").textContent = this.t("cmp_capture_ref_btn");
+        document.getElementById("cmpLoadRefBtn").textContent = this.t("cmp_load_ref_btn");
+        document.getElementById("cmpRunBtn").textContent = this.t("cmp_run_btn");
+        document.getElementById("tsPhotoBtn").textContent = this.t("ts_photo_btn");
+
+        this.renderCameraList();
+        this.refreshLabOutput();
+      }
+
+      updateStats() {
+        document.getElementById("statLabel").textContent = this.t("stat_fmt", {
+          frames: this.totalFrames,
+          saved: this.savedCount
+        });
+      }
+
+      bindEvents() {
+        document.getElementById("langSelect").addEventListener("change", (e) => {
+          this.applyLanguage(e.target.value);
+        });
+
+        document.getElementById("scanBtn").addEventListener("click", () => this.scanCameras());
+        document.getElementById("startBtn").addEventListener("click", () => {
+          if (this.running) this.stopCamera();
+          else this.startCamera();
+        });
+
+        document.getElementById("togglePanelBtn").addEventListener("click", () => this.toggleSidebar());
+        document.getElementById("emergencyBtn").addEventListener("click", () => this.toggleEmergencyMode());
+        document.getElementById("fullscreenBtn").addEventListener("click", () => this.toggleFullscreen());
+        document.getElementById("freezeBtn").addEventListener("click", () => this.toggleFreeze());
+        document.getElementById("autoSnapBtn").addEventListener("click", () => this.toggleAutoSnap());
+
+        document.getElementById("rotMinus90Btn").addEventListener("click", () => this.rotateStep(-90));
+        document.getElementById("rotZeroBtn").addEventListener("click", () => {
+          document.getElementById("angleRange").value = 0;
+        });
+        document.getElementById("rotPlus90Btn").addEventListener("click", () => this.rotateStep(90));
+
+        document.getElementById("photoBtn").addEventListener("click", () => this.capturePhotoNumbered(false));
+        document.getElementById("quickSaveBtn").addEventListener("click", () => this.capturePhotoNumbered(false));
+        document.getElementById("saveAsBtn").addEventListener("click", () => this.saveSnapshotAs());
+        document.getElementById("videoBtn").addEventListener("click", () => this.toggleVideoRecording());
+        document.getElementById("resetAllBtn").addEventListener("click", () => this.resetAll());
+
+        // Lab modal events
+        document.getElementById("labToolsBtn").addEventListener("click", () => {
+          document.getElementById("labModal").classList.add("open");
+          this.refreshLabOutput();
+        });
+        document.getElementById("closeLabBtn").addEventListener("click", () => {
+          document.getElementById("labModal").classList.remove("open");
+        });
+        document.getElementById("labModal").addEventListener("click", (e) => {
+          if (e.target.id === "labModal") {
+            document.getElementById("labModal").classList.remove("open");
+          }
+        });
+
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+            document.querySelectorAll(".tab-pane").forEach((p) => p.classList.remove("active"));
+            btn.classList.add("active");
+            document.getElementById(btn.dataset.tab).classList.add("active");
+          });
+        });
+
+        document.getElementById("unitSelect").addEventListener("change", (e) => {
+          this.measureUnit = e.target.value;
+          this.refreshLabOutput();
+        });
+        document.getElementById("calApplyBtn").addEventListener("click", () => this.applyCalibration());
+        document.getElementById("measClearBtn").addEventListener("click", () => {
+          this.measurements = [];
+          this.refreshLabOutput();
+        });
+
+        document.querySelectorAll('input[name="measTool"]').forEach((r) => {
+          r.addEventListener("change", (e) => {
+            this.measureTool = e.target.value;
+          });
+        });
+
+        document.getElementById("histCalcBtn").addEventListener("click", () => this.refreshLabOutput());
+        document.getElementById("cmpCaptureRefBtn").addEventListener("click", () => this.setReferenceFromCurrent());
+        document.getElementById("cmpLoadRefBtn").addEventListener("click", () => {
+          document.getElementById("refFileInput").click();
+        });
+        document.getElementById("refFileInput").addEventListener("change", (e) => this.loadReferenceImage(e));
+        document.getElementById("cmpRunBtn").addEventListener("click", () => this.refreshLabOutput());
+        document.getElementById("tsPhotoBtn").addEventListener("click", () => this.capturePhotoNumbered(true));
+
+        // Canvas measurement interactions
+        this.viewCanvas.addEventListener("mousedown", (e) => this.onCanvasPress(e));
+        window.addEventListener("mousemove", (e) => this.onCanvasDrag(e));
+        window.addEventListener("mouseup", (e) => this.onCanvasRelease(e));
+
+        // Keyboard shortcuts
+        window.addEventListener("keydown", (e) => {
+          if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+          if (e.key === "F11") {
+            e.preventDefault();
+            this.toggleFullscreen();
+          } else if (e.key === "F5") {
+            e.preventDefault();
+            this.toggleEmergencyMode();
+          } else if (e.key === "Escape") {
+            document.getElementById("labModal").classList.remove("open");
+            this.exitSpecialViews();
+          } else if (e.code === "Space") {
+            e.preventDefault();
+            this.toggleFreeze();
+          }
+        });
+      }
+
+      async scanCameras() {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+            this.videoDevices = [];
+            this.renderCameraList();
+            return;
+          }
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          this.videoDevices = devices.filter(
+            (d) => d.kind === "videoinput" && isWiredOnlyLabel(d.label)
+          );
+          this.renderCameraList();
+        } catch {
+          this.videoDevices = [];
+          this.renderCameraList();
+        }
+      }
+
+      renderCameraList() {
+        const sel = document.getElementById("camSelect");
+        const prevVal = sel.value;
+        sel.innerHTML = "";
+        if (!this.videoDevices.length) {
+          const o = document.createElement("option");
+          o.value = "";
+          o.textContent = this.t("no_cam");
+          sel.appendChild(o);
+          return;
+        }
+        this.videoDevices.forEach((dev, idx) => {
+          const o = document.createElement("option");
+          o.value = dev.deviceId;
+          const srcLabel = dev.label ? dev.label.trim() : `device:${idx}`;
+          o.textContent = this.t("cam_dev_fmt", { idx, src: srcLabel });
+          sel.appendChild(o);
+        });
+        if (this.videoDevices.some((d) => d.deviceId === prevVal)) {
+          sel.value = prevVal;
+        }
+      }
+
+      parseResolution() {
+        const raw = document.getElementById("resSelect").value || "1280x720";
+        const [wStr, hStr] = raw.split("x");
+        return {
+          width: clamp(parseInt(wStr, 10) || 1280, 160, 4096),
+          height: clamp(parseInt(hStr, 10) || 720, 120, 2160)
+        };
+      }
+
+      parseFps() {
+        return clamp(parseInt(document.getElementById("fpsSelect").value, 10) || 30, 1, 120);
+      }
+
+      async startCamera() {
+        const { width, height } = this.parseResolution();
+        const fps = this.parseFps();
+        const selectedId = document.getElementById("camSelect").value;
+
+        const videoConstraint = {
+          width: { ideal: width },
+          height: { ideal: height },
+          frameRate: { ideal: fps }
+        };
+        if (selectedId && this.videoDevices.length > 0) {
+          videoConstraint.deviceId = { exact: selectedId };
+        }
+
+        this.releaseStream();
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("MediaDevices unavailable");
+          }
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraint,
+            audio: false
+          });
+          this.videoEl.srcObject = this.stream;
+          await this.videoEl.play();
+
+          // Re-enumerate to capture hardware labels after permission grant
+          await this.scanCameras();
+          if (selectedId && this.videoDevices.some((d) => d.deviceId === selectedId)) {
+            document.getElementById("camSelect").value = selectedId;
+          }
+
+          const track = this.stream.getVideoTracks()[0];
+          const settings = track?.getSettings ? track.getSettings() : {};
+          const rw = settings.width || this.videoEl.videoWidth || width;
+          const rh = settings.height || this.videoEl.videoHeight || height;
+          this.lastRealRes = `${rw}x${rh}`;
+          document.getElementById("resLabel").textContent = this.t("res_fmt", { res: this.lastRealRes });
+
+          this.running = true;
+          this.frozen = false;
+          this.failStreak = 0;
+          this.lastFrameTime = performance.now();
+          document.getElementById("startBtn").textContent = this.t("stop_btn");
+          document.getElementById("startBtn").className = "danger";
+          document.getElementById("freezeBtn").textContent = this.t("freeze_btn");
+          this.applyLanguage(this.langCode);
+        } catch {
+          this.running = false;
+          document.getElementById("startBtn").textContent = this.t("start_btn");
+          document.getElementById("startBtn").className = "primary";
+          this.showToast(this.t("err_open_cam"), "error");
+        }
+      }
+
+      stopCamera() {
+        this.running = false;
+        if (this.autoSnapRunning) this.toggleAutoSnap();
+        if (this.recordingVideo) this.stopVideoRecording();
+        this.releaseStream();
+        this.currentFps = 0;
+        document.getElementById("fpsLabel").textContent = this.t("fps_fmt", { fps: 0 });
+        document.getElementById("startBtn").textContent = this.t("start_btn");
+        document.getElementById("startBtn").className = "primary";
+      }
+
+      releaseStream() {
+        if (this.stream) {
+          this.stream.getTracks().forEach((tr) => tr.stop());
+          this.stream = null;
+        }
+        this.videoEl.srcObject = null;
+      }
+
+      toggleSidebar() {
+        const sb = document.getElementById("sidebar");
+        this.sidebarVisible = !this.sidebarVisible;
+        sb.classList.toggle("hidden", !this.sidebarVisible);
+      }
+
+      toggleFullscreen() {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      toggleEmergencyMode() {
+        this.emergencyMode = !this.emergencyMode;
+        const topbar = document.getElementById("topbar");
+        const sidebar = document.getElementById("sidebar");
+        if (this.emergencyMode) {
+          topbar.style.display = "none";
+          sidebar.classList.add("hidden");
+          this.sidebarVisible = false;
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          topbar.style.display = "flex";
+          sidebar.classList.remove("hidden");
+          this.sidebarVisible = true;
+        }
+      }
+
+      exitSpecialViews() {
+        if (this.emergencyMode) {
+          this.toggleEmergencyMode();
+        } else if (document.fullscreenElement) {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      }
+
+      toggleFreeze() {
+        if (!this.running && !this.snapCanvas.width) return;
+        this.frozen = !this.frozen;
+        if (this.frozen) {
+          this.snapCanvas.width = this.procCanvas.width;
+          this.snapCanvas.height = this.procCanvas.height;
+          this.snapCtx.drawImage(this.procCanvas, 0, 0);
+          document.getElementById("freezeBtn").textContent = this.t("unfreeze_btn");
+        } else {
+          document.getElementById("freezeBtn").textContent = this.t("freeze_btn");
+        }
+      }
+
+      toggleAutoSnap() {
+        if (this.autoSnapRunning) {
+          this.autoSnapRunning = false;
+          clearInterval(this.autoSnapTimer);
+          this.autoSnapTimer = null;
+          document.getElementById("autoSnapBtn").textContent = this.t("autosnap_start");
+        } else {
+          if (!this.running && !this.frozen) {
+            this.showToast(this.t("warn_autosnap_cam"), "warn");
+            return;
+          }
+          const sec = clamp(parseInt(document.getElementById("autoSnapSecSelect").value, 10) || 5, 1, 3600);
+          this.autoSnapRunning = true;
+          document.getElementById("autoSnapBtn").textContent = this.t("autosnap_stop");
+          this.autoSnapTimer = setInterval(() => {
+            if (!this.autoSnapRunning) return;
+            this.capturePhotoNumbered(false, true);
+          }, sec * 1000);
+        }
+      }
+
+      rotateStep(delta) {
+        const el = document.getElementById("angleRange");
+        const cur = parseFloat(el.value) || 0;
+        const next = ((((cur + delta + 180) % 360) + 360) % 360) - 180;
+        el.value = Math.round(next * 10) / 10;
+      }
+
+      resetAll() {
+        document.getElementById("angleRange").value = 0;
+        document.getElementById("zoomRange").value = 1;
+        document.getElementById("brightRange").value = 0;
+        document.getElementById("contrastRange").value = 1;
+        document.getElementById("scalePxRange").value = 120;
+        document.getElementById("flipHChk").checked = false;
+        document.getElementById("flipVChk").checked = false;
+        document.getElementById("crosshairChk").checked = false;
+        document.getElementById("gridChk").checked = false;
+        document.getElementById("scaleBarChk").checked = false;
+        document.getElementById("colorModeSelect").value = "normal";
+        document.getElementById("channelModeSelect").value = "all";
+        this.measureTool = "none";
+        const noneRadio = document.querySelector('input[name="measTool"][value="none"]');
+        if (noneRadio) noneRadio.checked = true;
+        if (this.frozen) this.toggleFreeze();
+        this.refreshLabOutput();
+      }
+
+      processCurrentFrame() {
+        const vw = this.videoEl.videoWidth;
+        const vh = this.videoEl.videoHeight;
+        if (!vw || !vh) return false;
+
+        if (this.procCanvas.width !== vw || this.procCanvas.height !== vh) {
+          this.procCanvas.width = vw;
+          this.procCanvas.height = vh;
+        }
+
+        const angleDeg = parseFloat(document.getElementById("angleRange").value) || 0;
+        const zoom = clamp(parseFloat(document.getElementById("zoomRange").value) || 1, 1, 5);
+        const brightness = parseInt(document.getElementById("brightRange").value, 10) || 0;
+        const contrast = parseFloat(document.getElementById("contrastRange").value) || 1;
+        const flipH = document.getElementById("flipHChk").checked;
+        const flipV = document.getElementById("flipVChk").checked;
+        const colorMode = document.getElementById("colorModeSelect").value;
+        const channelMode = document.getElementById("channelModeSelect").value;
+
+        this.procCtx.save();
+        this.procCtx.clearRect(0, 0, vw, vh);
+        this.procCtx.fillStyle = "#0f172a";
+        this.procCtx.fillRect(0, 0, vw, vh);
+
+        this.procCtx.translate(vw / 2, vh / 2);
+        this.procCtx.rotate((-angleDeg * Math.PI) / 180);
+        this.procCtx.scale((flipH ? -1 : 1) * zoom, (flipV ? -1 : 1) * zoom);
+
+        const cssFilter = `brightness(${1 + brightness / 128}) contrast(${contrast})`;
+        this.procCtx.filter = cssFilter;
+        this.procCtx.drawImage(this.videoEl, -vw / 2, -vh / 2, vw, vh);
+        this.procCtx.restore();
+
+        const needPixels =
+          colorMode === "gray" ||
+          colorMode === "invert" ||
+          colorMode === "contrast" ||
+          channelMode !== "all";
+
+        if (needPixels) {
+          const imgData = this.procCtx.getImageData(0, 0, vw, vh);
+          const d = imgData.data;
+
+          let minL = 255, maxL = 0;
+          if (colorMode === "contrast") {
+            for (let i = 0; i < d.length; i += 4) {
+              const luma = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              if (luma < minL) minL = luma;
+              if (luma > maxL) maxL = luma;
+            }
+          }
+          const span = Math.max(maxL - minL, 1);
+
+          for (let i = 0; i < d.length; i += 4) {
+            let r = d[i];
+            let g = d[i + 1];
+            let b = d[i + 2];
+
+            if (channelMode === "r") {
+              g = 0;
+              b = 0;
+            } else if (channelMode === "g") {
+              r = 0;
+              b = 0;
+            } else if (channelMode === "b") {
+              r = 0;
+              g = 0;
+            }
+
+            if (colorMode === "gray") {
+              const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+              r = g = b = gray;
+            } else if (colorMode === "invert") {
+              r = 255 - r;
+              g = 255 - g;
+              b = 255 - b;
+            } else if (colorMode === "contrast") {
+              const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+              const eqLuma = clamp(((luma - minL) / span) * 255, 0, 255);
+              const gain = luma > 0.1 ? eqLuma / luma : 1;
+              r = clamp(r * gain, 0, 255);
+              g = clamp(g * gain, 0, 255);
+              b = clamp(b * gain, 0, 255);
+            }
+
+            d[i] = r;
+            d[i + 1] = g;
+            d[i + 2] = b;
+          }
+
+          this.procCtx.putImageData(imgData, 0, 0);
+        }
+
+        return true;
+      }
+
+      pxToUnitLength(pxLen) {
+        const factor = UNIT_TO_UM[this.measureUnit] || 1.0;
+        return (pxLen * this.umPerPx) / factor;
+      }
+
+      px2ToUnitArea(pxArea) {
+        const factor = UNIT_TO_UM[this.measureUnit] || 1.0;
+        const scale = 1.0 / factor;
+        return pxArea * this.umPerPx * this.umPerPx * scale * scale;
+      }
+
+      canvasToFrameXY(cx, cy) {
+        if (!this.lastImgBox) return null;
+        const [x1, y1, x2, y2, fw, fh] = this.lastImgBox;
+        if (x2 <= x1 || y2 <= y1 || fw <= 0 || fh <= 0) return null;
+        const fx = clamp(((cx - x1) / (x2 - x1)) * fw, 0, fw);
+        const fy = clamp(((cy - y1) / (y2 - y1)) * fh, 0, fh);
+        return [fx, fy];
+      }
+
+      onCanvasPress(e) {
+        if (this.measureTool === "none") return;
+        const rect = this.viewCanvas.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        if (!this.canvasToFrameXY(cx, cy)) return;
+        this.dragStart = [cx, cy];
+        this.dragCur = [cx, cy];
+      }
+
+      onCanvasDrag(e) {
+        if (!this.dragStart) return;
+        const rect = this.viewCanvas.getBoundingClientRect();
+        this.dragCur = [e.clientX - rect.left, e.clientY - rect.top];
+      }
+
+      onCanvasRelease(e) {
+        if (!this.dragStart) return;
+        const rect = this.viewCanvas.getBoundingClientRect();
+        this.dragCur = [e.clientX - rect.left, e.clientY - rect.top];
+        const p1 = this.canvasToFrameXY(this.dragStart[0], this.dragStart[1]);
+        const p2 = this.canvasToFrameXY(this.dragCur[0], this.dragCur[1]);
+        this.dragStart = null;
+        this.dragCur = null;
+        if (!p1 || !p2) return;
+
+        const dx = p2[0] - p1[0];
+        const dy = p2[1] - p1[1];
+        const pxLen = Math.hypot(dx, dy);
+        if (pxLen < 1.0) return;
+
+        const tool = this.measureTool;
+        if (tool === "dist" || tool === "diam") {
+          this.measurements.push({
+            tool,
+            p1: [Math.round(p1[0] * 10) / 10, Math.round(p1[1] * 10) / 10],
+            p2: [Math.round(p2[0] * 10) / 10, Math.round(p2[1] * 10) / 10],
+            valuePx: Math.round(pxLen * 100) / 100,
+            unit: this.measureUnit
+          });
+        } else if (tool === "area") {
+          this.measurements.push({
+            tool,
+            p1: [Math.round(p1[0] * 10) / 10, Math.round(p1[1] * 10) / 10],
+            p2: [Math.round(p2[0] * 10) / 10, Math.round(p2[1] * 10) / 10],
+            valuePx: Math.round(Math.abs(dx) * Math.abs(dy) * 100) / 100,
+            unit: this.measureUnit
+          });
+        }
+        this.refreshLabOutput();
+      }
+
+      drawGuidesAndMeasurements(cw, ch) {
+        const ctx = this.viewCtx;
+        if (document.getElementById("gridChk").checked) {
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 1;
+          for (let c = 1; c < 4; c++) {
+            const x = Math.round((cw * c) / 4);
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, ch);
+            ctx.stroke();
+          }
+          for (let r = 1; r < 4; r++) {
+            const y = Math.round((ch * r) / 4);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(cw, y);
+            ctx.stroke();
+          }
+        }
+
+        if (document.getElementById("crosshairChk").checked) {
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.floor(cw / 2), 0);
+          ctx.lineTo(Math.floor(cw / 2), ch);
+          ctx.moveTo(0, Math.floor(ch / 2));
+          ctx.lineTo(cw, Math.floor(ch / 2));
+          ctx.stroke();
+        }
+
+        if (document.getElementById("scaleBarChk").checked) {
+          const barW = clamp(parseInt(document.getElementById("scalePxRange").value, 10) || 120, 20, Math.max(cw - 40, 20));
+          const x2 = Math.max(cw - 24, barW + 24);
+          const x1 = Math.max(x2 - barW, 12);
+          const y = Math.max(ch - 28, 30);
+
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(x1, y);
+          ctx.lineTo(x2, y);
+          ctx.stroke();
+
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x1, y - 5);
+          ctx.lineTo(x1, y + 5);
+          ctx.moveTo(x2, y - 5);
+          ctx.lineTo(x2, y + 5);
+          ctx.stroke();
+
+          const valInUnit = this.pxToUnitLength(barW);
+          ctx.fillStyle = "#e2e8f0";
+          ctx.font = 'bold 11px "DejaVu Sans", sans-serif';
+          ctx.textAlign = "center";
+          ctx.fillText(`${barW} px (${Number(valInUnit.toPrecision(4))} ${this.measureUnit})`, (x1 + x2) / 2, y - 10);
+        }
+
+        if (!this.lastImgBox) return;
+        const [x1, y1, x2, y2, fw, fh] = this.lastImgBox;
+        const toC = (fx, fy) => [x1 + (fx / fw) * (x2 - x1), y1 + (fy / fh) * (y2 - y1)];
+
+        this.measurements.forEach((m, idx) => {
+          const [cx1, cy1] = toC(m.p1[0], m.p1[1]);
+          const [cx2, cy2] = toC(m.p2[0], m.p2[1]);
+          ctx.font = 'bold 11px "DejaVu Sans", sans-serif';
+          ctx.textAlign = "center";
+
+          if (m.tool === "dist") {
+            const val = Number(this.pxToUnitLength(m.valuePx).toFixed(4));
+            ctx.strokeStyle = "#22d3ee";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx1, cy1);
+            ctx.lineTo(cx2, cy2);
+            ctx.stroke();
+            ctx.fillStyle = "#67e8f9";
+            ctx.fillText(`#${idx + 1} ${val} ${this.measureUnit}`, (cx1 + cx2) / 2, (cy1 + cy2) / 2 - 8);
+          } else if (m.tool === "area") {
+            const val = Number(this.px2ToUnitArea(m.valuePx).toFixed(4));
+            ctx.strokeStyle = "#4ade80";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(cx1, cy1, cx2 - cx1, cy2 - cy1);
+            ctx.fillStyle = "#86efac";
+            ctx.textAlign = "left";
+            ctx.fillText(`#${idx + 1} ${val} ${this.measureUnit}²`, Math.min(cx1, cx2) + 4, Math.min(cy1, cy2) - 8);
+          } else if (m.tool === "diam") {
+            const val = Number(this.pxToUnitLength(m.valuePx).toFixed(4));
+            const r = Math.hypot(cx2 - cx1, cy2 - cy1);
+            ctx.strokeStyle = "#facc15";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx1, cy1, r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(cx1, cy1);
+            ctx.lineTo(cx2, cy2);
+            ctx.stroke();
+            ctx.fillStyle = "#fef08a";
+            ctx.fillText(`#${idx + 1} Ø ${val} ${this.measureUnit}`, cx1, cy1 - r - 8);
+          }
+        });
+
+        if (this.dragStart && this.dragCur) {
+          const [sx, sy] = this.dragStart;
+          const [ex, ey] = this.dragCur;
+          ctx.save();
+          ctx.setLineDash([5, 3]);
+          ctx.lineWidth = 2;
+          if (this.measureTool === "dist") {
+            ctx.strokeStyle = "#38bdf8";
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          } else if (this.measureTool === "area") {
+            ctx.strokeStyle = "#4ade80";
+            ctx.strokeRect(sx, sy, ex - sx, ey - sy);
+          } else if (this.measureTool === "diam") {
+            ctx.strokeStyle = "#facc15";
+            const r = Math.hypot(ex - sx, ey - sy);
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      applyCalibration() {
+        const knownVal = parseFloat(document.getElementById("calKnownInput").value);
+        const pxVal = parseFloat(document.getElementById("calPxInput").value);
+        const safeKnown = Number.isFinite(knownVal) && knownVal > 0 ? knownVal : 100.0;
+        const safePx = Number.isFinite(pxVal) && pxVal >= 0.1 ? pxVal : 100.0;
+        const knownUm = safeKnown * (UNIT_TO_UM[this.measureUnit] || 1.0);
+        this.umPerPx = knownUm / safePx;
+        this.refreshLabOutput();
+      }
+
+      getActiveSourceCanvas() {
+        if (this.frozen && this.snapCanvas.width > 0 && this.snapCanvas.height > 0) {
+          return this.snapCanvas;
+        }
+        if (this.procCanvas.width > 0 && this.procCanvas.height > 0 && this.totalFrames > 0) {
+          return this.procCanvas;
+        }
+        return null;
+      }
+
+      computeHistogramSummary() {
+        const srcCanvas = this.getActiveSourceCanvas();
+        if (!srcCanvas) return this.t("info_no_frame");
+
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        const ctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+        const data = ctx.getImageData(0, 0, w, h).data;
+        const count = w * h;
+
+        let sumL = 0, sumL2 = 0, minL = 255, maxL = 0;
+        let sumR = 0, sumG = 0, sumB = 0;
+        const bins = new Array(16).fill(0);
+
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const l = 0.299 * r + 0.587 * g + 0.114 * b;
+          sumL += l;
+          sumL2 += l * l;
+          if (l < minL) minL = l;
+          if (l > maxL) maxL = l;
+          sumR += r;
+          sumG += g;
+          sumB += b;
+          const binIdx = Math.min(15, Math.floor((l / 256) * 16));
+          bins[binIdx]++;
+        }
+
+        const meanL = sumL / count;
+        const stdL = Math.sqrt(Math.max(sumL2 / count - meanL * meanL, 0));
+
+        return (
+          `Luma Mean: ${meanL.toFixed(1)} | Std: ${stdL.toFixed(1)} | ` +
+          `Min/Max: ${Math.round(minL)}/${Math.round(maxL)}\n` +
+          `RGB Mean: R=${(sumR / count).toFixed(1)}, G=${(sumG / count).toFixed(1)}, B=${(sumB / count).toFixed(1)}\n` +
+          `16-Bin Luma Hist: [${bins.join(" ")}]`
+        );
+      }
+
+      setReferenceFromCurrent() {
+        const srcCanvas = this.getActiveSourceCanvas();
+        if (!srcCanvas) {
+          this.showToast(this.t("info_no_frame"), "info");
+          return;
+        }
+        const ctx = srcCanvas.getContext("2d", { willReadFrequently: true });
+        const img = ctx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+        this.referenceFrameData = {
+          width: img.width,
+          height: img.height,
+          data: new Uint8ClampedArray(img.data)
+        };
+        this.refreshLabOutput();
+      }
+
+      loadReferenceImage(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const c = document.createElement("canvas");
+            c.width = img.width;
+            c.height = img.height;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0);
+            const data = ctx.getImageData(0, 0, img.width, img.height);
+            this.referenceFrameData = {
+              width: img.width,
+              height: img.height,
+              data: new Uint8ClampedArray(data.data)
+            };
+            this.refreshLabOutput();
+          };
+          img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+        e.target.value = "";
+      }
+
+      computeComparisonSummary() {
+        const srcCanvas = this.getActiveSourceCanvas();
+        if (!srcCanvas || !this.referenceFrameData) {
+          return "Reference / Active frame missing.";
+        }
+        const w = srcCanvas.width;
+        const h = srcCanvas.height;
+        const curData = srcCanvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+
+        const refCanvas = document.createElement("canvas");
+        refCanvas.width = w;
+        refCanvas.height = h;
+        const refCtx = refCanvas.getContext("2d");
+
+        const rawRefCanvas = document.createElement("canvas");
+        rawRefCanvas.width = this.referenceFrameData.width;
+        rawRefCanvas.height = this.referenceFrameData.height;
+        rawRefCanvas.getContext("2d").putImageData(
+          new ImageData(this.referenceFrameData.data, this.referenceFrameData.width, this.referenceFrameData.height),
+          0,
+          0
+        );
+        refCtx.drawImage(rawRefCanvas, 0, 0, w, h);
+        const refData = refCtx.getImageData(0, 0, w, h).data;
+
+        let sumDiff = 0;
+        let changedCount = 0;
+        const pixels = w * h;
+
+        for (let i = 0; i < curData.length; i += 4) {
+          const dr = Math.abs(curData[i] - refData[i]);
+          const dg = Math.abs(curData[i + 1] - refData[i + 1]);
+          const db = Math.abs(curData[i + 2] - refData[i + 2]);
+          sumDiff += (dr + dg + db) / 3;
+          const lumaDiff = Math.abs(
+            0.299 * curData[i] + 0.587 * curData[i + 1] + 0.114 * curData[i + 2] -
+            (0.299 * refData[i] + 0.587 * refData[i + 1] + 0.114 * refData[i + 2])
+          );
+          if (lumaDiff > 20) changedCount++;
+        }
+
+        const mae = sumDiff / pixels;
+        const changedRatio = (changedCount / pixels) * 100;
+        return `MAE Diff: ${mae.toFixed(2)} | Changed Area (>20 luma): ${changedRatio.toFixed(1)}%`;
+      }
+
+      refreshLabOutput() {
+        const out = document.getElementById("labOutput");
+        if (!out) return;
+        const factor = UNIT_TO_UM[this.measureUnit] || 1.0;
+        const scaleInUnit = this.umPerPx / factor;
+        const lines = [
+          this.t("cal_status_fmt", { val: Number(scaleInUnit.toPrecision(6)), unit: this.measureUnit }),
+          `Measurements (${this.measurements.length}):`
+        ];
+        const startIdx = Math.max(0, this.measurements.length - 12);
+        for (let i = startIdx; i < this.measurements.length; i++) {
+          const m = this.measurements[i];
+          if (m.tool === "area") {
+            const val = Number(this.px2ToUnitArea(m.valuePx).toFixed(4));
+            lines.push(`  #${i + 1} [${m.tool}] -> ${val} ${this.measureUnit}² (${m.valuePx} px)`);
+          } else {
+            const val = Number(this.pxToUnitLength(m.valuePx).toFixed(4));
+            lines.push(`  #${i + 1} [${m.tool}] -> ${val} ${this.measureUnit} (${m.valuePx} px)`);
+          }
+        }
+        lines.push("");
+        lines.push(this.computeHistogramSummary());
+        lines.push(this.computeComparisonSummary());
+        out.textContent = lines.join("\n");
+      }
+
+      nextPhotoName(timestamped = false) {
+        this.photoSeq += 1;
+        if (timestamped) {
+          const now = new Date();
+          const pad = (n) => String(n).padStart(2, "0");
+          const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+          return `photo${this.photoSeq}_${ts}.png`;
+        }
+        return `photo${this.photoSeq}.png`;
+      }
+
+      capturePhotoNumbered(timestamped = false, silent = false) {
+        const srcCanvas = this.getActiveSourceCanvas();
+        if (!srcCanvas) {
+          if (!silent) this.showToast(this.t("info_no_frame"), "info");
+          return;
+        }
+        const fileName = this.nextPhotoName(timestamped);
+        srcCanvas.toBlob((blob) => {
+          if (!blob) {
+            if (!silent) this.showToast(this.t("err_save_msg"), "error");
+            return;
+          }
+          this.downloadBlob(blob, fileName);
+          this.savedCount += 1;
+          this.updateStats();
+          if (!silent) {
+            this.showToast(this.t("saved_msg", { path: fileName }));
+          }
+        }, "image/png");
+      }
+
+      async saveSnapshotAs() {
+        const srcCanvas = this.getActiveSourceCanvas();
+        if (!srcCanvas) {
+          this.showToast(this.t("info_no_frame"), "info");
+          return;
+        }
+        const defaultName = `photo${this.photoSeq + 1}.png`;
+        srcCanvas.toBlob(async (blob) => {
+          if (!blob) {
+            this.showToast(this.t("err_save_loc"), "error");
+            return;
+          }
+          if (window.showSaveFilePicker) {
+            try {
+              const handle = await window.showSaveFilePicker({
+                suggestedName: defaultName,
+                types: [{ description: "PNG Image", accept: { "image/png": [".png"] } }]
+              });
+              const writable = await handle.createWritable();
+              await writable.write(blob);
+              await writable.close();
+              this.photoSeq += 1;
+              this.savedCount += 1;
+              this.updateStats();
+              this.showToast(this.t("saved_msg", { path: handle.name || defaultName }));
+              return;
+            } catch (err) {
+              if (err && err.name === "AbortError") return;
+            }
+          }
+          this.photoSeq += 1;
+          this.downloadBlob(blob, defaultName);
+          this.savedCount += 1;
+          this.updateStats();
+          this.showToast(this.t("saved_msg", { path: defaultName }));
+        }, "image/png");
+      }
+
+      downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      toggleVideoRecording() {
+        if (this.recordingVideo) {
+          this.stopVideoRecording();
+        } else {
+          this.startVideoRecording();
+        }
+      }
+
+      startVideoRecording() {
+        if (!this.running && !this.getActiveSourceCanvas()) {
+          this.showToast(this.t("info_no_frame"), "info");
+          return;
+        }
+        const targetCanvas = this.frozen ? this.snapCanvas : this.procCanvas;
+        const fps = this.parseFps();
+        const stream = targetCanvas.captureStream ? targetCanvas.captureStream(fps) : this.stream;
+        if (!stream || typeof MediaRecorder === "undefined") {
+          this.showToast(this.t("err_save_msg"), "error");
+          return;
+        }
+
+        const mimeCandidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+        const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+
+        this.recordedChunks = [];
+        try {
+          this.mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+        } catch {
+          this.showToast(this.t("err_save_msg"), "error");
+          return;
+        }
+
+        this.mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) this.recordedChunks.push(ev.data);
+        };
+
+        this.mediaRecorder.onstop = () => {
+          this.videoSeq += 1;
+          const ext = (this.mediaRecorder?.mimeType || "").includes("mp4") ? "mp4" : "webm";
+          const fileName = `video${this.videoSeq}.${ext}`;
+          const blob = new Blob(this.recordedChunks, { type: this.mediaRecorder?.mimeType || "video/webm" });
+          this.downloadBlob(blob, fileName);
+          this.savedCount += 1;
+          this.updateStats();
+          this.showToast(this.t("saved_msg", { path: fileName }));
+          this.mediaRecorder = null;
+        };
+
+        this.mediaRecorder.start(250);
+        this.recordingVideo = true;
+        const vBtn = document.getElementById("videoBtn");
+        vBtn.textContent = this.t("video_stop_btn");
+        vBtn.className = "danger";
+      }
+
+      stopVideoRecording() {
+        if (!this.recordingVideo) return;
+        this.recordingVideo = false;
+        const vBtn = document.getElementById("videoBtn");
+        vBtn.textContent = this.t("video_start_btn");
+        vBtn.className = "primary";
+        if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+          this.mediaRecorder.stop();
+        }
+      }
+
+      startLoop() {
+        const tick = (now) => {
+          const dpr = window.devicePixelRatio || 1;
+          const rect = this.viewCanvas.getBoundingClientRect();
+          const cw = Math.max(Math.floor(rect.width), 10);
+          const ch = Math.max(Math.floor(rect.height), 10);
+
+          if (this.viewCanvas.width !== Math.floor(cw * dpr) || this.viewCanvas.height !== Math.floor(ch * dpr)) {
+            this.viewCanvas.width = Math.floor(cw * dpr);
+            this.viewCanvas.height = Math.floor(ch * dpr);
+          }
+
+          this.viewCtx.save();
+          this.viewCtx.scale(dpr, dpr);
+          this.viewCtx.fillStyle = "#0f172a";
+          this.viewCtx.fillRect(0, 0, cw, ch);
+
+          let drawSource = null;
+          if (this.frozen && this.snapCanvas.width > 0 && this.snapCanvas.height > 0) {
+            drawSource = this.snapCanvas;
+          } else if (this.running && this.stream) {
+            const track = this.stream.getVideoTracks()[0];
+            if (!track || track.readyState === "ended") {
+              this.failStreak += 1;
+              if (this.failStreak >= 25) {
+                this.failStreak = 0;
+                if (document.getElementById("autoReconnectChk").checked) {
+                  this.startCamera();
+                } else {
+                  this.stopCamera();
+                  this.showToast(`${this.t("warn_drop_title")}: ${this.t("warn_drop_msg")}`, "warn");
+                }
+              }
+            } else if (this.processCurrentFrame()) {
+              this.failStreak = 0;
+              this.totalFrames += 1;
+              this.frameCounter += 1;
+              this.lastFrameTime = now;
+              drawSource = this.procCanvas;
+
+              const elapsed = (now - this.lastFpsTick) / 1000;
+              if (elapsed >= 1.0) {
+                this.currentFps = Math.round(this.frameCounter / elapsed);
+                document.getElementById("fpsLabel").textContent = this.t("fps_fmt", { fps: this.currentFps });
+                this.updateStats();
+                this.frameCounter = 0;
+                this.lastFpsTick = now;
+              }
+            }
+          }
+
+          if (drawSource) {
+            const fw = drawSource.width;
+            const fh = drawSource.height;
+            const scale = Math.min(cw / fw, ch / fh);
+            const nw = Math.max(Math.floor(fw * scale), 1);
+            const nh = Math.max(Math.floor(fh * scale), 1);
+            const ix1 = Math.floor((cw - nw) / 2);
+            const iy1 = Math.floor((ch - nh) / 2);
+
+            this.lastImgBox = [ix1, iy1, ix1 + nw, iy1 + nh, fw, fh];
+            this.viewCtx.drawImage(drawSource, ix1, iy1, nw, nh);
+          }
+
+          this.drawGuidesAndMeasurements(cw, ch);
+          this.viewCtx.restore();
+
+          requestAnimationFrame(tick);
+        };
+
+        requestAnimationFrame(tick);
+      }
+
+      startAutoOptimizer() {
+        setInterval(() => {
+          if (!this.running || this.frozen) return;
+          const now = performance.now();
+          const stallSec = (now - this.lastFrameTime) / 1000;
+          if (stallSec > 3.5 && document.getElementById("autoReconnectChk").checked) {
+            this.lastFrameTime = now;
+            this.startCamera();
+          }
+        }, 1500);
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      window.microscopeApp = new MicroscopeApp();
+    });
+  </script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Sayfa başlığı</title>
+</head>
+<body>
+    
+</body>
+</html>
